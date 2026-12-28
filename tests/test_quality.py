@@ -186,3 +186,16 @@ def test_audit_clean_frame_has_no_error_findings():
     report = quality.audit_dataframe(frame, target="y")
     assert [f for f in report["findings"] if f["severity"] == "error"] == []
     assert report["duplicates"]["extra_copies"] == 0
+
+
+def test_audit_exclude_from_leakage_validation():
+    df = pd.DataFrame({"y": [0, 1] * 10, "pred": [0, 1] * 10})
+    report = quality.audit_dataframe(df, target="y", exclude_from_leakage=["pred"])
+    assert report["leakage_suspects"] == []
+    assert report["leakage_excluded_columns"] == ["pred"]
+    with pytest.raises(ValueError):
+        quality.audit_dataframe(df, target="y", exclude_from_leakage="pred")
+    with pytest.raises(ValueError):
+        quality.audit_dataframe(df, target="y", exclude_from_leakage=["nope"])
+    with pytest.raises(ValueError):
+        quality.audit_dataframe(df, target="y", exclude_from_leakage=["y"])

@@ -152,3 +152,52 @@ def test_threshold_fairness_quality_commands(capsys):
 def test_compare_and_drift_commands(capsys):
     cli.main(["compare", str(BINARY), str(BINARY), "--bootstrap", "100", "--json"]); assert '"agreement"' in capsys.readouterr().out
     cli.main(["drift", str(BINARY), str(BINARY), "--column", "y_proba", "--json"]); assert '"wasserstein_distance"' in capsys.readouterr().out
+
+
+def test_quality_command_excludes_prediction_outputs_from_leakage(tmp_path, capsys):
+    # Codex PR1 flag: a perfect y_pred is a model output, not leakage.
+    rows = []
+    for i in range(100):
+        y = i % 2
+        rows.append(
+            {"y_true": y, "y_pred": y, "y_proba": 0.1 + 0.8 * y,
+             "proba_0": 0.9 - 0.8 * y, "proba_1": 0.1 + 0.8 * y,
+             "leaky_feature": y, "group": "a"}
+        )
+    path = tmp_path / "perfect.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    cli.main(["quality", str(path), "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    suspects = [s["column"] for s in payload["leakage_suspects"]]
+    assert "y_pred" not in suspects
+    assert "y_proba" not in suspects
+    assert "proba_0" not in suspects and "proba_1" not in suspects
+    assert "leaky_feature" in suspects  # real leakage still caught
+    assert payload["leakage_excluded_columns"] == [
+        "y_pred", "y_proba", "proba_0", "proba_1"
+    ]
+
+
+def test_drift_command_preserves_categorical_nulls(tmp_path, capsys):
+    # Codex PR1 flag: astype(str) turned nulls into "nan"/"<NA>"
+    # categories and hid the missing rate shift.
+    def write(name, groups):
+        path = tmp_path / name
+        path.write_text(
+            "\n".join(
+                json.dumps({"y_true": i % 2, "y_pred": i % 2, "group": g})
+                for i, g in enumerate(groups)
+            ) + "\n"
+        )
+        return str(path)
+
+    ref = write("ref.jsonl", ["a", "b", "a", "b"])
+    cur = write("cur.jsonl", ["a", None, None, "b"])
+    cli.main(["drift", ref, cur, "--column", "group", "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["missing"]["missing_reference"] == 0
+    assert payload["missing"]["missing_current"] == 2
+    assert payload["missing"]["current_rate"] == pytest.approx(0.5)
+    categories = [row["category"] for row in payload["categories"]]
+    assert "nan" not in categories and "<NA>" not in categories
+    assert "None" not in categories

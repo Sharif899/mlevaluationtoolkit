@@ -10,8 +10,8 @@ Live console: https://sharif899.github.io/mlevaluationtoolkit/
 
 | Measure | Value |
 |---|---:|
-| Production lines | 6034 |
-| Tests | 369 passed |
+| Production lines | 6091 |
+| Tests | 373 passed |
 | Example rows | 150 |
 | Accuracy | 0.840 |
 | Bootstrap 95 percent interval | 0.787 to 0.893 |
@@ -62,7 +62,7 @@ Bootstrap assumes rows are exchangeable. Thresholds chosen and judged on the sam
 python -m pytest -q
 ```
 
-369 tests cross check hand computed metrics against scikit learn, hand values, brute force references, real model conformal splits and CLI runs. No mocks.
+373 tests cross check hand computed metrics against scikit learn, hand values, brute force references, real model conformal splits and CLI runs. No mocks.
 
 ## License
 

@@ -410,6 +410,7 @@ def audit_dataframe(
     imbalance_ratio_threshold=4.0,
     max_correlation_columns=200,
     max_examples=5,
+    exclude_from_leakage=(),
 ):
     """Audit a dataset frame and return a plain dictionary report.
 
@@ -423,6 +424,11 @@ def audit_dataframe(
     ``max_correlation_columns`` numeric feature columns are present the
     pair scan is skipped and the report says so, because the pair count
     grows with the square of the column count.
+
+    ``exclude_from_leakage`` names columns that are known model outputs
+    rather than input features, such as ``y_pred`` and probability
+    columns in a prediction file. They are still profiled, but matching
+    the target is their job, so they are not leakage suspects.
     """
     if not isinstance(df, pd.DataFrame):
         raise TypeError("df must be a pandas DataFrame")
@@ -438,6 +444,16 @@ def audit_dataframe(
         )
     if target is not None and target not in df.columns:
         raise ValueError(f"target column {target!r} is not in df")
+    if isinstance(exclude_from_leakage, (str, bytes)):
+        raise ValueError("exclude_from_leakage must be a sequence of column names")
+    exclude_from_leakage = list(exclude_from_leakage)
+    unknown_excluded = [c for c in exclude_from_leakage if c not in df.columns]
+    if unknown_excluded:
+        raise ValueError(
+            f"exclude_from_leakage columns are not in df: {unknown_excluded}"
+        )
+    if target is not None and target in exclude_from_leakage:
+        raise ValueError("exclude_from_leakage must not contain the target")
     correlation_threshold = _check_threshold(
         "correlation_threshold", correlation_threshold, 0.0, 1.0, low_open=True
     )
@@ -623,8 +639,11 @@ def audit_dataframe(
                 f"than one target across {conflicting['rows_involved']} rows, "
                 "so no model can fit all of them",
             )
+        leakage_columns = [
+            c for c in feature_columns if c not in exclude_from_leakage
+        ]
         leakage = _leakage_suspects(
-            df, target, feature_columns, leakage_correlation_threshold
+            df, target, leakage_columns, leakage_correlation_threshold
         )
         for suspect in leakage:
             add(
@@ -663,6 +682,7 @@ def audit_dataframe(
         },
         "conflicting_duplicates": conflicting,
         "leakage_suspects": leakage,
+        "leakage_excluded_columns": [str(c) for c in exclude_from_leakage],
         "imbalance": imbalance,
         "findings": findings,
         "limits": [

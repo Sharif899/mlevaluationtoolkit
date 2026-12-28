@@ -281,7 +281,9 @@ def cmd_fairness(args):
     _print_json(payload) if args.json else print(payload)
 
 def cmd_quality(args):
-    df,_,_,_,_=_load(args); payload=quality.audit_dataframe(df,target="y_true")
+    df,_,_,_,_=_load(args)
+    prediction_outputs=[c for c in df.columns if c in ("y_pred","y_proba") or str(c).startswith("proba_")]
+    payload=quality.audit_dataframe(df,target="y_true",exclude_from_leakage=prediction_outputs)
     _print_json(payload) if args.json else print(payload)
 
 def cmd_compare(args):
@@ -298,7 +300,7 @@ def cmd_drift(args):
     other,_,_,_,_=_lp(args.other)
     if args.column not in df.columns or args.column not in other.columns: print("error: drift column missing",file=sys.stderr); raise SystemExit(2)
     a=df[args.column]; b=other[args.column]
-    payload=drift.numeric_drift_summary(a.to_numpy(dtype=float),b.to_numpy(dtype=float)) if a.dtype.kind in "fiu" else drift.categorical_drift_summary(a.astype(str).tolist(),b.astype(str).tolist())
+    payload=drift.numeric_drift_summary(a.to_numpy(dtype=float),b.to_numpy(dtype=float)) if a.dtype.kind in "fiu" else drift.categorical_drift_summary(a.tolist(),b.tolist())
     _print_json(payload) if args.json else print(payload)
 
 def build_parser():

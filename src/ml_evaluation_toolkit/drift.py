@@ -84,6 +84,34 @@ def _as_1d(values, name):
     return arr
 
 
+def _as_object_list(values, name):
+    """Return values as a list without NumPy string coercion.
+
+    ``np.asarray(["a", np.nan])`` produces a unicode array holding the
+    literal string ``"nan"``, which would turn missing categorical
+    values into a fake category. Preserving the original objects keeps
+    None, NaN, NaT and pd.NA recognisable as missing.
+    """
+    if isinstance(values, (str, bytes)):
+        raise ValueError(f"{name} must be a sequence of values, not a string")
+    if isinstance(values, np.ndarray):
+        if values.ndim != 1:
+            raise ValueError(f"{name} must be 1-D, got shape {values.shape}")
+        result = values.tolist()
+    elif isinstance(values, pd.Series):
+        result = values.tolist()
+    else:
+        try:
+            result = list(values)
+        except TypeError:
+            raise ValueError(
+                f"{name} must be a 1-D sequence, got a scalar"
+            ) from None
+    if len(result) == 0:
+        raise ValueError(f"{name} must not be empty")
+    return result
+
+
 def _as_numeric_sample(values, name):
     """Return (finite_values, n_missing, n_total) for a numeric sample.
 
@@ -133,10 +161,10 @@ def _as_categorical_sample(values, name):
     category of their own, so a null-rate change cannot hide inside a
     category proportion.
     """
-    arr = _as_1d(values, name)
+    values_list = _as_object_list(values, name)
     kept = []
     n_missing = 0
-    for value in arr.tolist():
+    for value in values_list:
         if _is_missing(value):
             n_missing += 1
         else:
@@ -149,7 +177,7 @@ def _as_categorical_sample(values, name):
             kept.append(value)
     if not kept:
         raise ValueError(f"{name} has no non-missing values")
-    return kept, n_missing, len(arr)
+    return kept, n_missing, len(values_list)
 
 
 def _validate_bins(bins):
@@ -184,7 +212,9 @@ def _validate_epsilon(epsilon):
 def _bin_edges(reference, bins):
     """Deterministic bin edges derived from the reference sample.
 
-    Explicit edges are returned as given. An integer bin count uses
+    Explicit finite edges gain overflow bins on both sides, so values
+    outside them are counted instead of dropped by ``np.histogram``.
+    An integer bin count uses
     reference quantiles, except when the reference has no more distinct
     values than bins: then midpoints between distinct values are the
     edges, so a binary or low-cardinality feature gets one bin per
@@ -196,7 +226,12 @@ def _bin_edges(reference, bins):
     _bin_proportions handles that case with an equality split.
     """
     if isinstance(bins, np.ndarray):
-        return bins
+        edges = bins.astype(float)
+        if np.isfinite(edges[0]):
+            edges = np.concatenate([[-np.inf], edges])
+        if np.isfinite(edges[-1]):
+            edges = np.concatenate([edges, [np.inf]])
+        return edges
     unique = np.unique(reference)
     if len(unique) == 1:
         return None  # constant reference: equality split, see below
@@ -540,10 +575,10 @@ def missing_rate_shift(reference, current):
     when the reference rate is 0 (a feature that starts going missing
     has no finite ratio; the difference is the honest number there).
     """
-    ref = _as_1d(reference, "reference")
-    cur = _as_1d(current, "current")
-    ref_missing = sum(1 for v in ref.tolist() if _is_missing(v))
-    cur_missing = sum(1 for v in cur.tolist() if _is_missing(v))
+    ref = _as_object_list(reference, "reference")
+    cur = _as_object_list(current, "current")
+    ref_missing = sum(1 for v in ref if _is_missing(v))
+    cur_missing = sum(1 for v in cur if _is_missing(v))
     ref_rate = ref_missing / len(ref)
     cur_rate = cur_missing / len(cur)
     return {

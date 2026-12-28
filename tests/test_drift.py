@@ -345,3 +345,27 @@ def test_categorical_validation():
         drift.total_variation_distance(["a"], ["a"], labels=["a", "a"])
     with pytest.raises(ValueError):
         drift.jensen_shannon_divergence([0.5, 0.5], [0.5, 0.5], base=1)
+
+
+def test_psi_explicit_finite_edges_keep_overflow_observations():
+    # Codex PR1 flag: values outside finite explicit edges were dropped
+    # by np.histogram, so a current sample entirely above the edges
+    # scored near zero PSI. Overflow bins must count them.
+    reference = np.linspace(0.0, 2.0, 101)
+    current = np.full(100, 5.0)
+    detail = drift.population_stability_index_detail(
+        reference, current, bins=[0.0, 1.0, 2.0]
+    )
+    assert detail["n_bins"] == 4  # two explicit bins plus two overflow
+    assert sum(b["reference_proportion"] for b in detail["bins"]) == pytest.approx(1.0)
+    assert sum(b["current_proportion"] for b in detail["bins"]) == pytest.approx(1.0)
+    assert detail["bins"][-1]["current_proportion"] == pytest.approx(1.0)
+    assert detail["psi"] > 1.0
+    below = drift.population_stability_index(
+        reference, np.full(100, -5.0), bins=[0.0, 1.0, 2.0]
+    )
+    assert below > 1.0
+    js = drift.jensen_shannon_divergence_samples(
+        reference, current, bins=[0.0, 1.0, 2.0]
+    )
+    assert js > 0.4
