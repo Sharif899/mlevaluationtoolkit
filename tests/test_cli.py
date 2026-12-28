@@ -143,3 +143,12 @@ def test_report_jsonl_input(tmp_path, capsys):
     cli.main(["classify", str(path), "--json"])
     payload = json.loads(capsys.readouterr().out)
     assert payload["accuracy"] == pytest.approx(2 / 3)
+
+def test_threshold_fairness_quality_commands(capsys):
+    cli.main(["threshold", str(BINARY), "--json"]); assert '"youden"' in capsys.readouterr().out
+    cli.main(["fairness", str(BINARY), "--slice-col", "group", "--json"]); assert '"demographic_parity"' in capsys.readouterr().out
+    cli.main(["quality", str(BINARY), "--json"]); assert '"n_rows": 150' in capsys.readouterr().out
+
+def test_compare_and_drift_commands(capsys):
+    cli.main(["compare", str(BINARY), str(BINARY), "--bootstrap", "100", "--json"]); assert '"agreement"' in capsys.readouterr().out
+    cli.main(["drift", str(BINARY), str(BINARY), "--column", "y_proba", "--json"]); assert '"wasserstein_distance"' in capsys.readouterr().out
