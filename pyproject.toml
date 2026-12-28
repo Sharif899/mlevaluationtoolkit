@@ -3,8 +3,8 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ml-evaluation-toolkit"
-version = "0.1.0"
+name = "mlevaluationtoolkit"
+version = "0.2.0"
 description = "Machine-learning evaluation toolkit: classification metrics, error analysis, calibration and regression evaluation over saved predictions."
 readme = "README.md"
 license = { text = "MIT" }
@@ -12,7 +12,7 @@ requires-python = ">=3.10"
 authors = [{ name = "Sherif Olabode" }]
 keywords = ["machine-learning", "evaluation", "classification", "calibration", "error-analysis", "metrics"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
@@ -34,8 +34,8 @@ dev = ["pytest>=7"]
 mleval = "ml_evaluation_toolkit.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/Sharif899/ml-evaluation-toolkit"
-Repository = "https://github.com/Sharif899/ml-evaluation-toolkit"
+Homepage = "https://github.com/Sharif899/mlevaluationtoolkit"
+Repository = "https://github.com/Sharif899/mlevaluationtoolkit"
 
 [tool.setuptools.packages.find]
 where = ["src"]

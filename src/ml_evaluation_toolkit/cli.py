@@ -15,7 +15,8 @@ import sys
 
 import numpy as np
 
-from . import calibration, errors, metrics, regression
+from . import (calibration, compare, drift, errors, fairness, metrics,
+               quality, regression, threshold)
 from .io import load_predictions
 
 
@@ -256,6 +257,50 @@ def cmd_report(args):
         print("\n".join(parts))
 
 
+def _positive_scores(y_true, y_proba, labels):
+    if y_proba is None:
+        print("error: command needs probabilities", file=sys.stderr); raise SystemExit(2)
+    import numpy as _np
+    p=_np.asarray(y_proba,dtype=float)
+    if p.ndim==2:
+        if p.shape[1]!=2: print("error: binary probabilities required",file=sys.stderr); raise SystemExit(2)
+        p=p[:,1]
+    y=_np.asarray(y_true)
+    pos=sorted(set(y.tolist()),key=lambda v:str(v))[-1]
+    return (y==pos).astype(int), p
+
+def cmd_threshold(args):
+    _,y_true,_,y_proba,labels=_load(args); y,score=_positive_scores(y_true,y_proba,labels)
+    payload={"cost":threshold.best_threshold_cost(y,score,args.cost_fp,args.cost_fn),"youden":threshold.best_threshold_youden(y,score),"fbeta":threshold.best_threshold_fbeta(y,score,args.beta),"lift":threshold.cumulative_lift(y,score)}
+    _print_json(payload) if args.json else print(payload)
+
+def cmd_fairness(args):
+    df,y_true,y_pred,_,_=_load(args)
+    if args.slice_col not in df.columns: print("error: slice column missing",file=sys.stderr); raise SystemExit(2)
+    payload=fairness.fairness_summary(y_true,y_pred,df[args.slice_col].to_numpy(),min_support=args.min_support)
+    _print_json(payload) if args.json else print(payload)
+
+def cmd_quality(args):
+    df,_,_,_,_=_load(args); payload=quality.audit_dataframe(df,target="y_true")
+    _print_json(payload) if args.json else print(payload)
+
+def cmd_compare(args):
+    _,y_true,y_pred,_,_=_load(args)
+    from .io import load_predictions as _lp
+    _,y2,pred2,_,_=_lp(args.other)
+    if len(y_true)!=len(y2) or list(y_true)!=list(y2): print("error: files must share y_true rows in order",file=sys.stderr); raise SystemExit(2)
+    payload=compare.compare_models(y_true,y_pred,pred2,n_resamples=args.bootstrap,seed=args.seed)
+    _print_json(payload) if args.json else print(payload)
+
+def cmd_drift(args):
+    df,_,_,_,_=_load(args)
+    from .io import load_predictions as _lp
+    other,_,_,_,_=_lp(args.other)
+    if args.column not in df.columns or args.column not in other.columns: print("error: drift column missing",file=sys.stderr); raise SystemExit(2)
+    a=df[args.column]; b=other[args.column]
+    payload=drift.numeric_drift_summary(a.to_numpy(dtype=float),b.to_numpy(dtype=float)) if a.dtype.kind in "fiu" else drift.categorical_drift_summary(a.astype(str).tolist(),b.astype(str).tolist())
+    _print_json(payload) if args.json else print(payload)
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="mleval",
@@ -293,6 +338,11 @@ def build_parser():
     p.add_argument("--slice-col", default=None, help="categorical column to slice residuals by")
     p.set_defaults(func=cmd_regress)
 
+    p=add_common(sub.add_parser("threshold",help="cost Youden Fbeta thresholds and lift")); p.add_argument("--cost-fp",type=float,default=1.0); p.add_argument("--cost-fn",type=float,default=5.0); p.add_argument("--beta",type=float,default=1.0); p.set_defaults(func=cmd_threshold)
+    p=add_common(sub.add_parser("fairness",help="group fairness summary")); p.add_argument("--slice-col",required=True); p.add_argument("--min-support",type=int,default=30); p.set_defaults(func=cmd_fairness)
+    p=add_common(sub.add_parser("quality",help="prediction file quality audit")); p.set_defaults(func=cmd_quality)
+    p=add_common(sub.add_parser("compare",help="compare two prediction files")); p.add_argument("other"); p.add_argument("--bootstrap",type=int,default=1000); p.add_argument("--seed",type=int,default=0); p.set_defaults(func=cmd_compare)
+    p=add_common(sub.add_parser("drift",help="drift between two files")); p.add_argument("other"); p.add_argument("--column",default="y_proba"); p.set_defaults(func=cmd_drift)
     return parser
 
 

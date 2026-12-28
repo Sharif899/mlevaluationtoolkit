@@ -1,11 +1,16 @@
-"""ml-evaluation-toolkit: evaluate saved model predictions.
+"""MLEvaluationToolkit: evaluate saved model predictions.
 
-Classification metrics, error analysis, calibration and regression
-evaluation. This library evaluates predictions; it does not train
-models.
+Classification, calibration, errors, regression, inference, thresholds,
+fairness, drift, ranking, multilabel, quality, comparison, conformal
+prediction and light HTML reports. It evaluates predictions; it does
+not train models.
 """
 
-from . import calibration, errors, metrics, regression
+from . import (calibration, compare, conformal, drift, errors, fairness,
+               inference, metrics, multilabel, quality, ranking,
+               regression, reporthtml, threshold)
 
-__all__ = ["calibration", "errors", "metrics", "regression"]
-__version__ = "0.1.0"
+__all__ = ["calibration", "compare", "conformal", "drift", "errors",
+           "fairness", "inference", "metrics", "multilabel", "quality",
+           "ranking", "regression", "reporthtml", "threshold"]
+__version__ = "0.2.0"
